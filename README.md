@@ -4,7 +4,9 @@ Freelancers lose hours reading job posts, spotting scams and writing proposals. 
 It scores each job, skips the bad ones, and drafts a proposal that links its claims to evidence from your portfolio.
 **Nothing is sent until you approve it.**
 
-![GigBid demo: scored jobs, a skipped scam, a drafted proposal with evidence, and approval](docs/images/gigbid-demo.gif)
+[![GigBid demo: scored jobs, a skipped scam, a drafted proposal with evidence, and approval](docs/images/gigbid-demo.gif)](docs/images/gigbid-film.mp4)
+
+**▶ [Watch the full film, with sound](docs/images/gigbid-film.mp4)** (87 seconds)
 
 *Recorded from the running app with real AI output. The marketplace is a simulator and the freelancer profile is sample data.*
 
