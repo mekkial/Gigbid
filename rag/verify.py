@@ -21,9 +21,29 @@ def _evidence_block(evidence: list[dict]) -> str:
     return "\n".join(f"[{e['id']}] ({e['type']}, {e['date']}) {e['text'][:EVIDENCE_CHARS]}" for e in evidence[:EVIDENCE_ITEMS]) or "(none)"
 
 
+# The model sometimes accepts a real project with the wrong client industry, so that part is checked in code.
+_INDUSTRY = r"(fintech|e-?commerce|retail|education|saas|marketing|logistics|health-?care|real-?estate)"
+_CLIENT_INDUSTRY = re.compile(_INDUSTRY + r" (?:client|customer|company|business|firm|startup|brand)", re.I)
+_STATED_INDUSTRY = re.compile(r"client industry: " + _INDUSTRY, re.I)
+
+
+def _industries(pattern: re.Pattern, text: str) -> set[str]:
+    text = re.sub(r"\b(real|health) (estate|care)\b", r"\1-\2", text, flags=re.I)
+    return {m.lower().replace("-", "") for m in pattern.findall(text)}
+
+
+def _names_wrong_industry(claim: Claim, evidence: list[dict]) -> bool:
+    cited = [e for e in evidence if e["id"] in claim.evidence_ids] or evidence
+    stated = _industries(_STATED_INDUSTRY, " ".join(e["text"] for e in cited))
+    return bool(stated and _industries(_CLIENT_INDUSTRY, claim.text) - stated)
+
+
 def verify_claims(draft: str, evidence: list[dict]) -> list[Claim]:
     out = chat_json("verifier", load_prompt("verifier"),
                     f"EVIDENCE:\n{_evidence_block(evidence)}\n\nPROPOSAL:\n{draft}", _Claims)
+    for c in out.claims:
+        if _names_wrong_industry(c, evidence):
+            c.verdict = "unsupported"
     return out.claims
 
 
