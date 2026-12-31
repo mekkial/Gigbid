@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS oauth_tokens(
 async def init(url: str | None = None):
     global pool
     url = url or os.environ["DATABASE_URL"]
-    pool = AsyncConnectionPool(url, min_size=1, max_size=8, open=False, kwargs={"autocommit": True, "row_factory": dict_row})
+    pool = AsyncConnectionPool(url, min_size=1, max_size=8, open=False, max_idle=120, check=AsyncConnectionPool.check_connection, kwargs={"autocommit": True, "row_factory": dict_row})   # validate before use: idle connections to a serverless DB go stale
     await pool.open()
     async with pool.connection() as c:
         await c.execute(SCHEMA)

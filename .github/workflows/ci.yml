@@ -14,6 +14,7 @@ jobs:
       RAG_VARIANT: v6_bm25      # CI machines start without the embedding/reranker models; retrieval quality is measured by the eval workflow, not by unit tests
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 0}      # the secrets scan compares commits, so it needs the history
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: pip install uv && uv pip install --system -e ".[dev]" langchain-openai langgraph-supervisor
