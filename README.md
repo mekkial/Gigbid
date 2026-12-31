@@ -1,28 +1,75 @@
-# GigBid — a multi-agent freelancer copilot where a human approves every send
+# GigBid: AI agents that find freelance jobs and draft the proposals
 
-GigBid finds freelance jobs, decides whether each is worth bidding on, writes proposals in which **every claim links to portfolio evidence**, and
-manages the client conversation. A team of LangGraph agents does the legwork; **you approve every proposal and message** before anything leaves the system.
+Freelancers lose hours reading job posts, spotting scams and writing proposals. GigBid does that work with a team of AI agents.
+It scores each job, skips the bad ones, and drafts a proposal that links its claims to evidence from your portfolio.
+**Nothing is sent until you approve it.**
 
-> **Live demo (light version, free 512 MB host; may take ~1 minute to wake):** https://gigbid-ma2c.onrender.com · reviewer login in the private Classroom comment
-> **3-minute video:** [watch on Google Drive](https://drive.google.com/file/d/1I9KDQyVrYNIe7mGn5Wev_QcsfM0Q_rwe/view) · **Traces:** [approved proposal](docs/traces/trace-approved_proposal-020359.json), [skipped scam](docs/traces/trace-skipped_scam-12b991.json) (exported from Phoenix, see `docs/traces/README.md`)
-> **Portfolio MCP server:** `uvx --from git+https://github.com/mekkial/Gigbid gigbid-portfolio-mcp` ([README](mcp_servers/portfolio/README.md)) · **Write-up:** [dev.to](https://dev.to/mekkial_bilal_e9f1a806a8d/the-clever-retrieval-trick-lost-a-boring-if-statement-won-12fd)
+![GigBid demo: scored jobs, a skipped scam, a drafted proposal with evidence, and approval](docs/images/gigbid-demo.gif)
 
-![GigBid landing page](docs/images/ui_landing_hero.png)
-![GigBid inbox with live status](docs/images/ui_inbox.png)
+*Recorded from the running app with real AI output. The marketplace is a simulator and the freelancer profile is sample data.*
 
-## What is real and what is not (read this first)
+[3-minute walkthrough](https://drive.google.com/file/d/1I9KDQyVrYNIe7mGn5Wev_QcsfM0Q_rwe/view) · [Article: what I learned about retrieval](https://dev.to/mekkial_bilal_e9f1a806a8d/the-clever-retrieval-trick-lost-a-boring-if-statement-won-12fd) · [R&D report (PDF)](docs/report/report.pdf)
+
+## What it does
+- **Scores every job** for fit, risk and price, so you see the best ones first.
+- **Skips scams**, such as unpaid trial work or requests to pay outside the platform, before you spend anything.
+- **Writes the proposal** using your past projects. Hover a claim to see its evidence; unsupported claims are marked in red.
+- **Checks its own work.** A second AI model reviews each draft, then fixed rules check it for policy problems.
+- **Waits for you.** You see the exact text and cost first. Approvals survive a restart, and each proposal is sent once.
+
+| Every claim shows its evidence | Scams are skipped with the reason |
+|---|---|
+| ![Proposal studio with evidence shown for a claim](docs/images/ui_studio.png) | ![A scam job skipped because of unpaid work and off-platform contact](docs/images/job_scam.png) |
+
+## How it works
+```mermaid
+flowchart LR
+    J[New job] --> A[Read the post]
+    J --> R[Check for scams]
+    J --> F[Match to portfolio]
+    A & R & F --> D{Worth a bid?}
+    D -- no --> K[Skip, with the reason]
+    D -- yes --> P[Set the price] --> W[Write the draft] --> V[Verify claims] --> C[Second AI reviews]
+    C -- needs work --> W
+    C --> G[Policy rules] --> H{{You approve}}
+    H -- approve --> S[Send once]
+    H -- reject --> L[Record the reason]
+```
+
+**Built with** Python, LangGraph, MCP, FastAPI, PostgreSQL, Redis, React and TypeScript, Docker, and GitHub Actions.
+
+**My role:** solo project, started as a university assignment. I designed the system, directed AI coding tools that wrote most first drafts, and ran, tested and corrected the result. Details: [AI usage](docs/AI_USAGE.md).
+
+## What I measured
+| Question | Result |
+|---|---|
+| Does better search find better evidence? | Hybrid search plus a reranker raised ranking quality (MRR) from 0.63 to 0.92 |
+| Are several agents better than one? | Bid-or-skip accuracy was 100% against 60%, on a small sample of 10 jobs |
+| Does verification reduce unsupported claims? | The rate fell from 0.17 to 0 in the shipped version, on 18 proposals |
+
+These are small tests on synthetic data, so read them as comparisons, not guarantees. [Full results](#results).
+
+## Run it yourself
+```bash
+cp .env.example .env         # add GROQ_API_KEY (free), never commit .env
+make install && make test    # offline, no API cost
+make seed && make dev        # needs Postgres + Redis; see docs/RUNBOOK.md
+```
+
+## What is real and what is simulated
 | | Status |
 |---|---|
-| Agents, graphs, MCP servers, API, web UI, worker | implemented; 81 unit/contract/integration/API tests and 7 Playwright tests pass locally |
+| Agents, graphs, MCP servers, API, web UI, worker | implemented; 89 unit/contract/integration/API tests and 7 Playwright tests pass locally |
 | Marketplace | **GigSim**, a simulator I wrote (the instructor's GigSim was not available to me). Live Upwork adapter is implemented and tested against a fake Upwork-style MCP server only |
 | Data | real Kaggle Upwork jobs for the stream and prices; **synthetic** personas, proposals, clients, scams, injections and labels (`docs/DATA_CARD.md`) |
 | Docker | `docker compose up` **ran locally** (7 services healthy; kill-and-resume drill passed: `docs/evidence/docker_kill_resume_drill.md`) |
-| Public deploy / GitHub Actions | **Public demo link = light version** on a free 512 MB host (Render): BM25 retrieval (V6, MRR 0.77) and in-process tools, ~220 MB (`docs/DEPLOY_RENDER.md`). The **full system** (hybrid + reranker V3, MRR 0.92, separate MCP servers) runs locally / in Docker for evaluation and any live demo. Link above. **GitHub Actions CI passes on GitHub** (secret scan, repo rules, lint, 89 tests, 7 Playwright tests); the scheduled `eval-smoke` workflow has not been run there (`docs/RUNBOOK.md`) |
+| Public deploy | **Currently offline** (the free host suspended the service). It ran a light version on a 512 MB host: BM25 retrieval (V6, MRR 0.77), in-process tools, ~220 MB (`docs/DEPLOY_RENDER.md`). The full system (hybrid + reranker V3, MRR 0.92, separate MCP servers) runs locally or in Docker |
+| GitHub Actions | CI runs a secret scan, repo rules, lint, 89 tests and 7 Playwright tests. The AI evaluation workflow needs a Groq key and has not completed there |
 | LLM judge | **calibrated against my 30 labels and found unreliable**: kappa 0.0, it accepted 30/30 proposals while I accepted 12/30. Judge columns carry no weight (`evals/results/judge_calibration.json`, `label_analysis.json`) |
 | LLM quota | Groq's free tier caps **200,000 tokens/day per model**; evaluation beyond the first experiments therefore ran on a **local Qwen3 8B (Ollama)**. Every results file records which models produced it (`llm` field). The hosted deployment needs paid quota (see `docs/RUNBOOK.md`) |
 | Evaluation sizes | small, because the free LLM tier allows 8,000 tokens/min per model; each results file records its `n` and confidence intervals |
 
-## Architecture
+## Architecture in detail
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Bid graph (Job Analyst ∥ Risk Assessor ∥ Fit Matcher → decide → price → write → verify claims → Critic (≤2 loops) → Compliance → **human approval** → submit) and conversation graph:
 
 ![bid graph](docs/images/bid_graph.png)
@@ -30,13 +77,6 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Bid graph (Job Analyst ∥ Ris
 Key properties: one marketplace port with two adapters (simulator / live Upwork); three own MCP servers plus the official Upwork and GitHub servers;
 `interrupt()` approvals that survive restarts and submit exactly once; style and outcome memory written only through explicit promotion rules;
 prompts, policy, thresholds and models live in config, not code.
-
-## Quick start
-```bash
-cp .env.example .env         # add GROQ_API_KEY (free), never commit .env
-make install && make test    # offline, no API cost
-make seed && make dev        # needs Postgres + Redis; see docs/RUNBOOK.md
-```
 
 ## Results
 Every number below is generated from `evals/results/*.json` by `scripts/make_readme_tables.py` (CI fails if the README is stale).
